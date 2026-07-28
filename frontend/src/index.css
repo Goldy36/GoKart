@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: "Poppins", "Segoe UI", sans-serif;
+}
+
+.light {
+  color-scheme: light;
+}
+
+.glass {
+  @apply bg-white/10 backdrop-blur-xl border border-white/15;
+}
+

@@ -1,0 +1,16 @@
+[2m11:17:09 pm[22m [31m[1m[vite][22m[39m [31mInternal server error: [postcss] EBUSY: resource busy or locked, open 'C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\src\pages\customer\OrdersPage.jsx'[39m
+  Plugin: [35mvite:css[39m
+  File: [36mC:/Users/GOLDY SHARMA/OneDrive/Desktop/GO Kart/frontend/src/index.css[39m:undefined:NaN
+      at async open (node:internal/fs/promises:637:25)
+      at async Object.readFile (node:internal/fs/promises:1269:14)
+      at async C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\node_modules\tailwindcss\lib\lib\expandTailwindAtRules.js:173:34
+      at async Promise.all (index 0)
+      at async C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\node_modules\tailwindcss\lib\lib\expandTailwindAtRules.js:172:13
+      at async C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\node_modules\tailwindcss\lib\processTailwindFeatures.js:51:9
+      at async plugins (C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\node_modules\tailwindcss\lib\plugin.js:38:17)
+      at async LazyResult.runAsync (C:\Users\GOLDY SHARMA\OneDrive\Desktop\GO Kart\frontend\node_modules\postcss\lib\lazy-result.js:293:11)
+      at async compileCSS (file:///C:/Users/GOLDY%20SHARMA/OneDrive/Desktop/GO%20Kart/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:36898:21)
+      at async TransformPluginContext.transform (file:///C:/Users/GOLDY%20SHARMA/OneDrive/Desktop/GO%20Kart/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:36171:11)
+      at async PluginContainer.transform (file:///C:/Users/GOLDY%20SHARMA/OneDrive/Desktop/GO%20Kart/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:49099:18)
+      at async loadAndTransform (file:///C:/Users/GOLDY%20SHARMA/OneDrive/Desktop/GO%20Kart/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:51978:27)
+      at async viteTransformMiddleware (file:///C:/Users/GOLDY%20SHARMA/OneDrive/Desktop/GO%20Kart/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:62106:24)

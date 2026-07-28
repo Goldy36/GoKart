@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-labelledby="title desc">
+  <title id="title">Cheese Corn Momos</title>
+  <desc id="desc">Illustration of steamed momos served with chutney.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1f2937"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="plate" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </radialGradient>
+    <linearGradient id="momo" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#fed7aa"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <ellipse cx="600" cy="500" rx="420" ry="200" fill="url(#plate)"/>
+  <ellipse cx="820" cy="520" rx="120" ry="80" fill="#b91c1c"/>
+  <ellipse cx="820" cy="520" rx="95" ry="62" fill="#ef4444"/>
+  <g fill="url(#momo)" stroke="#f59e0b" stroke-width="6">
+    <path d="M330 470c10-90 150-95 170 0-55 40-114 40-170 0z"/>
+    <path d="M470 560c10-90 150-95 170 0-55 40-114 40-170 0z"/>
+    <path d="M620 465c10-90 150-95 170 0-55 40-114 40-170 0z"/>
+    <path d="M760 565c10-90 150-95 170 0-55 40-114 40-170 0z"/>
+    <path d="M520 390c10-90 150-95 170 0-55 40-114 40-170 0z"/>
+  </g>
+  <text x="70" y="110" fill="#fb923c" font-family="Segoe UI, Arial, sans-serif" font-size="58" font-weight="700">
+    Cheese Corn Momos
+  </text>
+  <text x="70" y="165" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="30">
+    Steamed and served with spicy chutney
+  </text>
+</svg>

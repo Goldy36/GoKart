@@ -13,10 +13,11 @@ export const getDeliveryDashboard = asyncHandler(async (req, res) => {
     Order.find({ deliveryPartner: partner._id, status: { $ne: "Delivered" } })
       .populate("restaurant", "name")
       .sort({ createdAt: -1 }),
-    Order.find({
+    !partner.isAvailable ? [] : Order.find({
       deliveryPartner: { $exists: false },
       status: { $in: ["Accepted", "Preparing", "Ready"] }
     })
+      .select("restaurant status total")
       .populate("restaurant", "name")
       .sort({ createdAt: -1 })
   ]);
@@ -28,13 +29,15 @@ export const acceptDeliveryOrder = asyncHandler(async (req, res) => {
   const partner = await DeliveryPartner.findOne({ user: req.user._id });
   if (!partner) throw new ApiError(StatusCodes.NOT_FOUND, "Delivery partner not found");
 
-  const order = await Order.findById(req.params.orderId);
-  if (!order) throw new ApiError(StatusCodes.NOT_FOUND, "Order not found");
-
-  order.deliveryPartner = partner._id;
-  order.status = "Picked Up";
-  order.timeline.push({ status: "Picked Up", at: new Date() });
-  await order.save();
+  if (!partner.isAvailable) throw new ApiError(403, "New assignments are paused");
+  const order = await Order.findOneAndUpdate({
+    _id: req.params.orderId, deliveryPartner: null, status: { $in: ["Accepted", "Preparing", "Ready"] }
+  }, {
+    $set: { deliveryPartner: partner._id, status: "Picked Up" },
+    $push: { timeline: { status: "Picked Up", at: new Date() } },
+    $inc: { __v: 1 }
+  }, { new: true });
+  if (!order) throw new ApiError(404, "Order unavailable");
 
   if (!partner.currentOrders.includes(order._id)) {
     partner.currentOrders.push(order._id);
@@ -52,7 +55,8 @@ export const updateDeliveryStatus = asyncHandler(async (req, res) => {
     throw new ApiError(StatusCodes.BAD_REQUEST, "Invalid delivery status");
   }
 
-  const order = await Order.findById(req.params.orderId);
+  if (!partner) throw new ApiError(403, "Delivery account required");
+  const order = await Order.findOne({ _id: req.params.orderId, deliveryPartner: partner._id });
   if (!order || order.deliveryPartner?.toString() !== partner?._id.toString()) {
     throw new ApiError(StatusCodes.FORBIDDEN, "Order not assigned to you");
   }

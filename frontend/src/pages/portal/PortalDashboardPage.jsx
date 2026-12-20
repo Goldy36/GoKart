@@ -1,3 +1,4 @@
+import { portalFetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import { useRestaurantOwner } from "../../context/RestaurantOwnerContext";
 import { useNavigate } from "react-router-dom";
@@ -5,7 +6,7 @@ import Loader from "../../components/common/Loader";
 
 const PortalDashboardPage = () => {
   const navigate = useNavigate();
-  const { owner, restaurant, token, isAuthenticated } = useRestaurantOwner();
+  const { owner, restaurant, isAuthenticated } = useRestaurantOwner();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -17,14 +18,13 @@ const PortalDashboardPage = () => {
     }
 
     fetchDashboard();
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated]);
 
   const fetchDashboard = async () => {
     try {
       setLoading(true);
-      const response = await fetch("http://localhost:3000/api/portal/dashboard", {
+      const response = await portalFetch("/portal/dashboard", {
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });

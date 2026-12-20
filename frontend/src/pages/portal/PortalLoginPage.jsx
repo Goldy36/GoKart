@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { useRestaurantOwner } from "../../context/RestaurantOwnerContext";
 import Loader from "../../components/common/Loader";
 
 const PortalLoginPage = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { login, isLoading, error } = useRestaurantOwner();
   const [formData, setFormData] = useState({
     loginId: "",
@@ -24,6 +26,7 @@ const PortalLoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (user) return setLocalError("Sign out of your current account first.");
     setLocalError("");
 
     if (!formData.loginId || !formData.password) {
@@ -104,23 +107,6 @@ const PortalLoginPage = () => {
               </div>
             </div>
 
-            {/* Remember Me & Forgot Password */}
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center text-gray-700">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 text-orange-500 border-gray-300 rounded focus:ring-orange-500"
-                />
-                <span className="ml-2">Remember me</span>
-              </label>
-              <Link
-                to="/portal/forgot-password"
-                className="text-orange-500 hover:text-orange-600 font-medium"
-              >
-                Forgot Password?
-              </Link>
-            </div>
-
             {/* Login Button */}
             <button
               type="submit"
@@ -131,26 +117,7 @@ const PortalLoginPage = () => {
             </button>
           </form>
 
-          {/* Divider */}
-          <div className="my-6 relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-300"></div>
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white text-gray-500">OR</span>
-            </div>
-          </div>
-
-          {/* Register Link */}
-          <p className="text-center text-gray-600">
-            Don't have a restaurant account?{" "}
-            <Link
-              to="/portal/register"
-              className="text-orange-500 hover:text-orange-600 font-semibold"
-            >
-              Register Here
-            </Link>
-          </p>
+          <p className="mt-4 text-sm text-gray-600">Contact your administrator for access or password recovery.</p>
         </div>
 
         {/* Footer */}

@@ -1,9 +1,10 @@
+import { portalFetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import { useRestaurantOwner } from "../../context/RestaurantOwnerContext";
 import Loader from "../../components/common/Loader";
 
 const PortalMenuPage = () => {
-  const { token, isAuthenticated } = useRestaurantOwner();
+  const { isAuthenticated } = useRestaurantOwner();
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -20,17 +21,16 @@ const PortalMenuPage = () => {
   });
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (isAuthenticated) {
       fetchMenuItems();
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated]);
 
   const fetchMenuItems = async () => {
     try {
       setLoading(true);
-      const response = await fetch("http://localhost:3000/api/portal/menu", {
+      const response = await portalFetch("/portal/menu", {
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });
@@ -65,15 +65,14 @@ const PortalMenuPage = () => {
 
     try {
       const url = editingItem
-        ? `http://localhost:3000/api/portal/menu/${editingItem._id}`
-        : "http://localhost:3000/api/portal/menu";
+        ? `/portal/menu/${editingItem._id}`
+        : "/portal/menu";
 
       const method = editingItem ? "PUT" : "POST";
 
-      const response = await fetch(url, {
+      const response = await portalFetch(url, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -101,10 +100,9 @@ const PortalMenuPage = () => {
     if (!confirm("Are you sure you want to delete this item?")) return;
 
     try {
-      const response = await fetch(`http://localhost:3000/api/portal/menu/${itemId}`, {
+      const response = await portalFetch(`/portal/menu/${itemId}`, {
         method: "DELETE",
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });
@@ -119,10 +117,9 @@ const PortalMenuPage = () => {
 
   const toggleAvailability = async (itemId, currentStatus) => {
     try {
-      const response = await fetch(`http://localhost:3000/api/portal/menu/${itemId}/availability`, {
+      const response = await portalFetch(`/portal/menu/${itemId}/availability`, {
         method: "PATCH",
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });

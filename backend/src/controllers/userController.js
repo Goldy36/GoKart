@@ -40,8 +40,38 @@ const PROMO_RULES = {
   }
 };
 
+const publicRestaurantFields = "name description image cuisines rating avgDeliveryTime minOrder isActive address city state pincode lat lng openingTime closingTime deliveryRadiusKm averagePreparationTime logoImage bannerImage foodImages offers";
+const literalSearch = value => value.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function validateCart(cart) {
+  const ids = new Set();
+  for (const { foodItem, quantity } of cart.items) {
+    if (!foodItem?.isAvailable || !Number.isFinite(foodItem.price) || foodItem.price < 0.01 ||
+        !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20 || ids.has(String(foodItem._id))) {
+      throw new ApiError(400, "Invalid quantity, price or unavailable item. Please update your cart.");
+    }
+    ids.add(String(foodItem._id));
+  }
+}
+
 const normalizePromoCode = (value) => String(value || "").trim().toUpperCase();
 const trimText = (value) => String(value || "").trim();
+const isOfferCurrentlyActive = (offer, now = Date.now()) => {
+  if (!offer || offer.isActive === false) return false;
+  if (offer.startsAt && new Date(offer.startsAt).getTime() > now) return false;
+  if (offer.endsAt && new Date(offer.endsAt).getTime() < now) return false;
+  return true;
+};
+
+const getActiveRestaurantOffers = (restaurant) =>
+  (restaurant?.offers || []).filter((offer) => isOfferCurrentlyActive(offer));
+
+const getOfferDiscount = ({ offer, subtotal }) => {
+  if (subtotal < Number(offer.minOrder || 0)) return 0;
+  if (offer.discountType === "flat") return Math.min(Number(offer.discountValue || 0), subtotal);
+  if (offer.discountType === "delivery") return 0;
+  return Math.min(Math.round((subtotal * Number(offer.discountValue || 0)) / 100), subtotal);
+};
 const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 const MAX_BASE64_AVATAR_CHARS = Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 2048;
 const trimOptionalText = (value) => {
@@ -164,6 +194,8 @@ const sanitizeOrderItemCustomization = ({
     throw new ApiError(StatusCodes.BAD_REQUEST, `Invalid customization format for ${itemName}`);
   }
 
+  if (Object.keys(rawCustomization).some(key => !["foodItemId", "toppings", "specialInstructions"].includes(key)))
+    throw new ApiError(400, "Unexpected customization field");
   const hasToppingsField = Object.prototype.hasOwnProperty.call(rawCustomization, "toppings");
   const hasInstructionsField = Object.prototype.hasOwnProperty.call(rawCustomization, "specialInstructions");
   const isApplicable = toppingOptions.length > 0;
@@ -182,14 +214,16 @@ const sanitizeOrderItemCustomization = ({
 
   const aggregated = new Map();
   for (const topping of toppingInput || []) {
-    const name = trimText(topping?.name);
+    if (!topping || typeof topping.name !== "string" || Object.keys(topping).some(key => !["name", "quantity"].includes(key)))
+      throw new ApiError(400, "Invalid topping");
+    const name = trimText(topping.name);
     if (!name) continue;
     const key = name.toLowerCase();
     const allowed = allowedMap.get(key);
     if (!allowed) {
       throw new ApiError(StatusCodes.BAD_REQUEST, `${name} topping is not available for ${itemName}`);
     }
-    const quantity = Number(topping?.quantity ?? 1);
+    const quantity = topping?.quantity === undefined ? 1 : topping.quantity;
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > allowed.maxQuantity) {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
@@ -234,52 +268,75 @@ const sanitizeOrderItemCustomization = ({
   };
 };
 
-const computeOrderPricing = ({ subtotal, promoCode }) => {
+const computeOrderPricing = ({ subtotal, promoCode, restaurant }) => {
   const baseDeliveryFee = subtotal > 399 ? 0 : 39;
   const taxes = Math.round(subtotal * 0.05);
   const normalizedCode = normalizePromoCode(promoCode);
+  const restaurantOffers = getActiveRestaurantOffers(restaurant);
 
   let deliveryFee = baseDeliveryFee;
   let discount = 0;
   let promo = null;
 
   if (normalizedCode) {
-    const rule = PROMO_RULES[normalizedCode];
+    const offer = restaurantOffers.find((entry) => normalizePromoCode(entry.code) === normalizedCode);
+    const rule = offer || PROMO_RULES[normalizedCode];
     if (!rule) {
       throw new ApiError(StatusCodes.BAD_REQUEST, "Invalid promo code");
     }
 
-    if (new Date(rule.expiresAt).getTime() < Date.now()) {
+    if (offer ? !isOfferCurrentlyActive(offer) : new Date(rule.expiresAt).getTime() < Date.now()) {
       throw new ApiError(StatusCodes.BAD_REQUEST, "Promo code expired");
     }
 
-    if (subtotal < Number(rule.minSubtotal || 0)) {
+    const minSubtotal = Number(offer?.minOrder ?? rule.minSubtotal ?? 0);
+    if (subtotal < minSubtotal) {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
-        `Promo requires minimum subtotal of Rs ${rule.minSubtotal}`
+        `Promo requires minimum subtotal of Rs ${minSubtotal}`
       );
     }
 
-    if (rule.type === "flat") {
-      discount = Number(rule.value || 0);
+    if (offer) {
+      discount = getOfferDiscount({ offer, subtotal, baseDeliveryFee });
+      if (offer.discountType === "delivery") deliveryFee = 0;
+    } else if (rule.type === "flat") {
+      discount = Math.min(Number(rule.value || 0), subtotal);
     } else if (rule.type === "percent") {
       discount = Math.round((subtotal * Number(rule.value || 0)) / 100);
       if (rule.maxDiscount) {
         discount = Math.min(discount, Number(rule.maxDiscount));
       }
     } else if (rule.type === "delivery") {
-      discount = baseDeliveryFee;
+      discount = 0;
       deliveryFee = 0;
     }
 
     promo = {
-      code: rule.code,
-      label: rule.label,
-      savings: discount
+      code: offer?.code || rule.code,
+      label: offer?.description || offer?.title || rule.label,
+      savings: discount + baseDeliveryFee - deliveryFee
     };
+  } else {
+    const automaticOffer = restaurantOffers.find((offer) => !normalizePromoCode(offer.code));
+    if (automaticOffer && subtotal >= Number(automaticOffer.minOrder || 0)) {
+      discount = getOfferDiscount({ offer: automaticOffer, subtotal, baseDeliveryFee });
+      if (automaticOffer.discountType === "delivery") deliveryFee = 0;
+      if (discount > 0 || automaticOffer.discountType === "delivery") {
+        promo = {
+          code: null,
+          label: automaticOffer.description || automaticOffer.title,
+          savings: discount + baseDeliveryFee - deliveryFee
+        };
+      }
+    }
   }
 
-  const total = Math.max(0, subtotal + deliveryFee + taxes - discount);
+  const total = Math.round((subtotal + deliveryFee + taxes - discount) * 100) / 100;
+  if (![subtotal, deliveryFee, taxes, discount, total].every(n => Number.isFinite(n) && n >= 0)
+      || subtotal <= 0 || total <= 0 || !Number.isSafeInteger(Math.round(total * 100))) {
+    throw new ApiError(400, "Invalid order amount");
+  }
   return {
     subtotal,
     deliveryFee,
@@ -407,7 +464,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
     updateDoc.$set["addresses.0"] = syncedAddress;
   }
 
-  const updated = await User.findByIdAndUpdate(req.user._id, updateDoc, { new: true }).select("-password");
+  const updated = await User.findByIdAndUpdate(req.user._id, updateDoc, { new: true, runValidators: true }).select("-password");
 
   res.json({ success: true, user: updated });
 });
@@ -454,14 +511,14 @@ export const deleteAddress = asyncHandler(async (req, res) => {
 
 export const listRestaurants = asyncHandler(async (req, res) => {
   const { cuisine, minRating, maxPrice, deliveryTime, search } = req.query;
-  const query = { isActive: true };
-  if (cuisine) query.cuisines = { $in: [new RegExp(cuisine, "i")] };
+  const query = Restaurant.visibleFilter();
+  if (cuisine) query.cuisines = { $in: [new RegExp(literalSearch(cuisine), "i")] };
   if (minRating) query.rating = { $gte: Number(minRating) };
   if (deliveryTime) query.avgDeliveryTime = { $lte: Number(deliveryTime) };
-  if (search) query.name = { $regex: search, $options: "i" };
+  if (search) query.name = { $regex: literalSearch(search), $options: "i" };
 
   const restaurants = await Restaurant.find(query)
-    .select("-portalPasswordHash -portalAccessEnabled -portalLoginId")
+    .select(publicRestaurantFields)
     .sort({ rating: -1 });
   let foods = [];
   if (maxPrice) {
@@ -488,8 +545,8 @@ export const listRestaurants = asyncHandler(async (req, res) => {
 });
 
 export const restaurantDetails = asyncHandler(async (req, res) => {
-  const restaurant = await Restaurant.findById(req.params.restaurantId).select(
-    "-portalPasswordHash -portalAccessEnabled -portalLoginId"
+  const restaurant = await Restaurant.findOne({ _id: req.params.restaurantId, ...Restaurant.visibleFilter() }).select(
+    publicRestaurantFields
   );
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant not found");
   const menu = await FoodItem.find({ restaurant: restaurant._id }).sort({ createdAt: -1 });
@@ -515,36 +572,38 @@ export const restaurantDetails = asyncHandler(async (req, res) => {
         return true;
       })
     },
-    menu: menu.map((item) => ({ ...item.toObject(), isAvailable: true })),
+    menu,
     reviews
   });
 });
 
 export const listPublicFoodItems = asyncHandler(async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const items = await FoodItem.find({})
+  const limit = Math.max(1, Math.min(Number.parseInt(req.query.limit, 10) || 50, 200));
+  const visible = await Restaurant.distinct("_id", Restaurant.visibleFilter());
+  const items = await FoodItem.find({ restaurant: { $in: visible } })
     .populate("restaurant", "name")
     .sort({ rating: -1, createdAt: -1 })
     .limit(limit);
-  res.json({ success: true, items: items.map((item) => ({ ...item.toObject(), isAvailable: true })) });
+  res.json({ success: true, items });
 });
 
 export const addToCart = asyncHandler(async (req, res) => {
   const { foodItemId } = req.body;
-  const quantity = Number(req.body.quantity ?? 1);
+  const quantity = req.body.quantity === undefined ? 1 : req.body.quantity;
 
   if (!foodItemId) throw new ApiError(StatusCodes.BAD_REQUEST, "foodItemId is required");
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
     throw new ApiError(StatusCodes.BAD_REQUEST, "Quantity must be an integer between 1 and 20");
   }
 
-  const food = await FoodItem.findById(foodItemId);
-  if (!food) throw new ApiError(StatusCodes.NOT_FOUND, "Food item not found");
+  const food = await FoodItem.findOne({ _id: foodItemId, isAvailable: true });
+  if (!food || !await Restaurant.exists({ _id: food.restaurant, ...Restaurant.visibleFilter() }))
+    throw new ApiError(404, "Food item unavailable");
 
   let cart = await Cart.findOne({ user: req.user._id });
   if (!cart) cart = await Cart.create({ user: req.user._id, items: [] });
 
-  const index = cart.items.findIndex((i) => i.foodItem.toString() === foodItemId);
+  const index = cart.items.findIndex((i) => i.foodItem.equals(food._id));
   if (index > -1) cart.items[index].quantity += quantity;
   else cart.items.push({ foodItem: foodItemId, quantity });
 
@@ -566,9 +625,9 @@ export const removeFromCart = asyncHandler(async (req, res) => {
 });
 
 export const updateCartItemQuantity = asyncHandler(async (req, res) => {
-  const quantity = Number(req.body.quantity);
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    throw new ApiError(StatusCodes.BAD_REQUEST, "Quantity must be an integer greater than 0");
+  const quantity = req.body.quantity;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, "Quantity must be an integer between 1 and 20");
   }
 
   const cart = await Cart.findOne({ user: req.user._id });
@@ -600,6 +659,7 @@ export const toggleFavourite = asyncHandler(async (req, res) => {
 export const getFavourites = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).populate({
     path: "favourites",
+    match: { restaurant: { $in: await Restaurant.distinct("_id", Restaurant.visibleFilter()) } },
     populate: { path: "restaurant", select: "name" }
   });
   res.json({ success: true, favourites: user?.favourites || [] });
@@ -610,6 +670,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
   const cart = await Cart.findOne({ user: req.user._id }).populate("items.foodItem");
   if (!cart || !cart.items.length) throw new ApiError(StatusCodes.BAD_REQUEST, "Cart is empty");
+  validateCart(cart);
 
   if (itemCustomizations !== undefined && !Array.isArray(itemCustomizations)) {
     throw new ApiError(StatusCodes.BAD_REQUEST, "itemCustomizations must be an array");
@@ -639,7 +700,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
 
   const address = user.addresses.find((a) => a._id.toString() === addressId);
   if (!address) throw new ApiError(StatusCodes.BAD_REQUEST, "Invalid address");
-  const restaurant = await Restaurant.findById(restaurantId);
+  const restaurant = await Restaurant.findOne({ _id: restaurantId, ...Restaurant.visibleFilter() });
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant not found");
 
   const orderItems = cart.items.map((item) => {
@@ -667,7 +728,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
   });
 
   const subtotal = orderItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const pricing = computeOrderPricing({ subtotal, promoCode });
+  const pricing = computeOrderPricing({ subtotal, promoCode, restaurant });
   const itemCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const eta = estimateDelivery({ restaurant, address, itemCount });
 
@@ -729,6 +790,7 @@ export const getCartEstimate = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
   const cart = await Cart.findOne({ user: req.user._id }).populate("items.foodItem");
   if (!cart || !cart.items.length) throw new ApiError(StatusCodes.BAD_REQUEST, "Cart is empty");
+  validateCart(cart);
 
   let itemCustomizations = [];
   if (itemCustomizationsRaw) {
@@ -769,7 +831,7 @@ export const getCartEstimate = asyncHandler(async (req, res) => {
   );
   if (!isSingleRestaurant) throw new ApiError(StatusCodes.BAD_REQUEST, "Cart must have one restaurant only");
 
-  const restaurant = await Restaurant.findById(restaurantId);
+  const restaurant = await Restaurant.findOne({ _id: restaurantId, ...Restaurant.visibleFilter() });
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant not found");
 
   const subtotal = cart.items.reduce((sum, item) => {
@@ -782,7 +844,7 @@ export const getCartEstimate = asyncHandler(async (req, res) => {
     });
     return sum + baseLineTotal + Number(customization?.addOnTotal || 0);
   }, 0);
-  const pricing = computeOrderPricing({ subtotal, promoCode });
+  const pricing = computeOrderPricing({ subtotal, promoCode, restaurant });
   const itemCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const eta = estimateDelivery({ restaurant, address, itemCount });
 
@@ -803,13 +865,27 @@ export const getCartEstimate = asyncHandler(async (req, res) => {
   });
 });
 
-export const listAvailablePromos = asyncHandler(async (_req, res) => {
+export const listAvailablePromos = asyncHandler(async (req, res) => {
+  const cart = await Cart.findOne({ user: req.user._id }).populate("items.foodItem", "restaurant");
+  const restaurantId = cart?.items?.[0]?.foodItem?.restaurant;
+  const restaurantOffers = restaurantId
+    ? getActiveRestaurantOffers(await Restaurant.findOne({ _id: restaurantId, ...Restaurant.visibleFilter() }).select("offers"))
+    : [];
   const promos = Object.values(PROMO_RULES).map((promo) => ({
     code: promo.code,
     label: promo.label,
     minSubtotal: promo.minSubtotal,
     expiresAt: promo.expiresAt
   }));
+  promos.push(
+    ...restaurantOffers.map((offer) => ({
+      code: offer.code || null,
+      label: offer.description || offer.title,
+      minSubtotal: offer.minOrder || 0,
+      restaurantOffer: true,
+      autoApply: !offer.code
+    }))
+  );
   res.json({ success: true, promos });
 });
 
@@ -821,11 +897,9 @@ export const getMyOrders = asyncHandler(async (req, res) => {
 });
 
 export const getOrderDetails = asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.orderId).populate("restaurant deliveryPartner");
+  const order = await Order.findOne({ _id: req.params.orderId, user: req.user._id })
+    .populate("restaurant", "name image").populate("deliveryPartner", "vehicleType");
   if (!order) throw new ApiError(StatusCodes.NOT_FOUND, "Order not found");
-  if (order.user.toString() !== req.user._id.toString()) {
-    throw new ApiError(StatusCodes.FORBIDDEN, "Forbidden");
-  }
   res.json({ success: true, order });
 });
 
@@ -833,11 +907,8 @@ export const submitFeedback = asyncHandler(async (req, res) => {
   const orderId = trimText(req.body.orderId);
   if (!orderId) throw new ApiError(StatusCodes.BAD_REQUEST, "orderId is required");
 
-  const order = await Order.findById(orderId);
+  const order = await Order.findOne({ _id: orderId, user: req.user._id });
   if (!order) throw new ApiError(StatusCodes.NOT_FOUND, "Order not found");
-  if (order.user.toString() !== req.user._id.toString()) {
-    throw new ApiError(StatusCodes.FORBIDDEN, "You can submit feedback only for your own orders");
-  }
 
   const ratings = {
     foodQuality: toRatingValue(req.body?.ratings?.foodQuality),
@@ -861,6 +932,7 @@ export const submitFeedback = asyncHandler(async (req, res) => {
     { user: req.user._id, order: order._id },
     {
       $set: {
+        reviewed: false,
         user: req.user._id,
         order: order._id,
         restaurant: order.restaurant,
@@ -897,7 +969,7 @@ export const addReview = asyncHandler(async (req, res) => {
   }
 
   if (foodItemId) {
-    const food = await FoodItem.findById(foodItemId);
+    const food = await FoodItem.findOne({ _id: foodItemId, restaurant: restaurantId });
     if (!food) throw new ApiError(StatusCodes.NOT_FOUND, "Food item not found");
   }
 

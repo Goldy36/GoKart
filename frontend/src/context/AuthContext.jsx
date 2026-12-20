@@ -1,3 +1,5 @@
+import socket from "../api/socket";
+import { useCartStore } from "../store/cartStore";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import client from "../api/client";
 
@@ -6,40 +8,61 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [token, setToken] = useState(localStorage.getItem("gokart_token"));
+  const clear = () => {
+    socket.disconnect();
+    useCartStore.setState({ cart: { items: [] } });
+    setUser(null);
+  };
 
   useEffect(() => {
-    const bootstrap = async () => {
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
+    localStorage.removeItem("gokart_token");
+    let active = true;
+    const check = async () => {
       try {
         const { data } = await client.get("/auth/me");
-        setUser(data.user);
+        if (active) setUser(data.user);
       } catch {
-        localStorage.removeItem("gokart_token");
-        setToken(null);
-        setUser(null);
+        if (active) clear();
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
+    check();
+    window.addEventListener("session-expired", clear);
+    return () => {
+      active = false;
+      window.removeEventListener("session-expired", clear);
+    };
+  }, []);
 
-    bootstrap();
-  }, [token]);
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    let active = true;
+    const verify = async () => {
+      try {
+        const { data } = await client.get("/auth/me");
+        if (active && data.user.role !== "admin") clear();
+      } catch {
+        if (active) clear();
+      }
+    };
+    const timer = setInterval(verify, 60_000);
+    window.addEventListener("focus", verify);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", verify);
+    };
+  }, [user]);
 
-  const login = ({ token: authToken, user: authUser }) => {
-    localStorage.setItem("gokart_token", authToken);
-    setToken(authToken);
+  const login = ({ user: authUser }) => {
+    clear();
     setUser(authUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem("gokart_token");
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    await client.post("/auth/logout");
+    clear();
   };
 
   const value = useMemo(() => ({ user, loading, login, logout }), [user, loading]);

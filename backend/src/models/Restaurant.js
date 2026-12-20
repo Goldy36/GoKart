@@ -21,7 +21,8 @@ const restaurantSchema = new mongoose.Schema(
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     restaurantOwner: { type: mongoose.Schema.Types.ObjectId, ref: "RestaurantOwner" },
     portalLoginId: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
-    portalPasswordHash: String,
+    listingPaused: { type: Boolean, default: false },
+    portalPasswordHash: { type: String, select: false },
     portalAccessEnabled: { type: Boolean, default: true },
     name: { type: String, required: true },
     description: String,
@@ -63,7 +64,11 @@ const restaurantSchema = new mongoose.Schema(
     totalReviews: { type: Number, default: 0 },
     lastAnalyticsUpdate: Date
   },
-  { timestamps: true }
+  { timestamps: true, toJSON: { transform: (_doc, ret) => { delete ret.portalPasswordHash; } } }
 );
+
+restaurantSchema.statics.visibleFilter = function () {
+  return { isActive: true, listingPaused: { $ne: true } };
+};
 
 export default mongoose.model("Restaurant", restaurantSchema);

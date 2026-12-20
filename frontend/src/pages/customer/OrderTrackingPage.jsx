@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import Loader from "../../components/common/Loader";
 import { formatCurrency, formatTime } from "../../utils/format";
 
-const steps = ["Placed", "Accepted", "Preparing", "Picked Up", "Out for Delivery", "Delivered"];
+const steps = ["Placed", "Accepted", "Preparing", "Ready", "Picked Up", "Out for Delivery", "Delivered"];
 
 const OrderTrackingPage = () => {
   const { orderId } = useParams();
@@ -34,12 +34,12 @@ const OrderTrackingPage = () => {
   useEffect(() => {
     if (!user) return;
     socket.connect();
-    socket.emit("join:user", user._id || user.id);
     const handler = (updatedOrder) => {
       if (updatedOrder._id === orderId) setOrder(updatedOrder);
     };
     socket.on("order:update", handler);
     return () => {
+      socket.disconnect();
       socket.off("order:update", handler);
     };
   }, [user, orderId]);
@@ -53,11 +53,15 @@ const OrderTrackingPage = () => {
     <div className="space-y-4">
       <h1 className="text-3xl font-bold">Real-Time Order Tracking</h1>
       <p className="text-slate-300">Order #{order._id}</p>
+      {order.status === "Rejected" ? (
+        <p role="status" className="rounded-xl bg-rose-500/10 p-4 text-rose-200">Order rejected. This order will not be delivered.</p>
+      ) : (
       <div className="rounded-xl border border-white/10 bg-slate-900 p-4 text-sm text-slate-300">
         <p>ETA: {order.estimatedDeliveryMins ? `${order.estimatedDeliveryMins} min` : "Calculating"}</p>
         {order.estimatedDeliveryAt && <p>Expected By: {formatTime(order.estimatedDeliveryAt)}</p>}
         {typeof order.estimatedDistanceKm === "number" && <p>Distance: {order.estimatedDistanceKm} km</p>}
       </div>
+      )}
       <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
         <h2 className="text-lg font-semibold">Order Items</h2>
         <div className="mt-3 space-y-3">
@@ -88,7 +92,7 @@ const OrderTrackingPage = () => {
           ))}
         </div>
       </div>
-      <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
+      {order.status !== "Rejected" && <div className="rounded-2xl border border-white/10 bg-slate-900 p-5">
         <ol className="space-y-3">
           {steps.map((step, index) => (
             <li key={step} className="flex items-center gap-3">
@@ -97,7 +101,7 @@ const OrderTrackingPage = () => {
             </li>
           ))}
         </ol>
-      </div>
+      </div>}
     </div>
   );
 };

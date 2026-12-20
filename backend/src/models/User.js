@@ -56,9 +56,10 @@ const profileDetailsSchema = new mongoose.Schema(
 
 const userSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true },
+    name: { type: String, required: true, trim: true, maxlength: 80, match: /^[^<>\x00-\x1f\x7f]+$/ },
     email: { type: String, required: true, unique: true, lowercase: true },
-    password: { type: String, required: true },
+    password: { type: String, required: true, select: false },
+    suspended: { type: Boolean, default: false },
     phone: String,
     avatar: String,
     role: {

@@ -13,7 +13,7 @@ import OrdersPage from "./pages/customer/OrdersPage";
 import OrderTrackingPage from "./pages/customer/OrderTrackingPage";
 import AiSuggestionPage from "./pages/customer/AiSuggestionPage";
 import MysteryBoxPage from "./pages/customer/MysteryBoxPage";
-import RestaurantLoginPage from "./pages/restaurant/RestaurantLoginPage";
+import OffersPage from "./pages/customer/OffersPage";
 import RestaurantDashboardPage from "./pages/restaurant/RestaurantDashboardPage";
 import DeliveryDashboardPage from "./pages/delivery/DeliveryDashboardPage";
 import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
@@ -31,11 +31,41 @@ function App() {
   return (
     <AppLayout>
       <Routes>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/restaurants" element={<RestaurantsPage />} />
-        <Route path="/restaurants/:id" element={<RestaurantDetailsPage />} />
+        <Route
+          path="/home"
+          element={
+            <ProtectedRoute roles={["user"]}>
+              <HomePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurants"
+          element={
+            <ProtectedRoute roles={["user"]}>
+              <RestaurantsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/restaurants/:id"
+          element={
+            <ProtectedRoute roles={["user"]}>
+              <RestaurantDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/offers"
+          element={
+            <ProtectedRoute roles={["user"]}>
+              <OffersPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/cart"
           element={
@@ -100,9 +130,16 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/restaurant" element={<Navigate to="/restaurant/login" replace />} />
-        <Route path="/restaurant/login" element={<RestaurantLoginPage />} />
-        <Route path="/restaurant/dashboard" element={<RestaurantDashboardPage />} />
+        <Route path="/restaurant" element={<Navigate to="/login" replace />} />
+        <Route path="/restaurant/login" element={<Navigate to="/login" replace />} />
+        <Route
+          path="/restaurant/dashboard"
+          element={
+            <ProtectedRoute roles={["restaurant", "restaurantOwner"]}>
+              <RestaurantDashboardPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/delivery/dashboard"
           element={
@@ -120,7 +157,7 @@ function App() {
           }
         />
         <Route path="/portal/login" element={<PortalLoginPage />} />
-        <Route path="/portal/register" element={<PortalRegisterPage />} />
+        <Route path="/portal/register" element={<ProtectedRoute roles={["admin"]}><PortalRegisterPage /></ProtectedRoute>} />
         <Route
           path="/portal/dashboard"
           element={

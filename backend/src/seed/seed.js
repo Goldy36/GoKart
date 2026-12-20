@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import "dotenv/config";
 import mongoose from "mongoose";
 import { connectDB } from "../config/db.js";
@@ -22,6 +23,7 @@ const HD = {
 };
 
 const seed = async () => {
+  if (process.env.NODE_ENV === "production" || !/^mongodb:\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.MONGO_URI)) throw new Error("Demo seed requires a local development database");
   await connectDB();
 
   await Promise.all([User.deleteMany({}), Restaurant.deleteMany({}), FoodItem.deleteMany({}), Review.deleteMany({})]);
@@ -29,7 +31,7 @@ const seed = async () => {
   const admin = await User.create({
     name: "GoKart Admin",
     email: "admin@gokart.com",
-    password: "Admin@123",
+    password: randomBytes(24).toString("base64url"),
     role: "admin"
   });
 
@@ -447,7 +449,7 @@ const seed = async () => {
       restaurant: rest2._id,
       name: "Tandoori Chicken",
       description: "Smoky roasted chicken with tandoori spices.",
-      image: "https://www.kitchensanctuary.com/wp-content/uploads/2025/07/Tandoori-Chicken-Square-FS.jpg",
+      image: "https://ladysavor.com/wp-content/uploads/2025/04/Tandoori-Chicken-Recipe-758x948.jpg",
       price: 340,
       cuisine: "Indian",
       tasteTags: ["spicy", "protein"],
@@ -1014,7 +1016,7 @@ const seed = async () => {
   ]);
 
   console.log("Seed data created");
-  console.log("Admin:", admin.email, " / Admin@123");
+  console.log("Admin:", admin.email, "Run npm run reset-admin to set a password");
   console.log("User:", user.email, " / User@123");
   await mongoose.connection.close();
 };

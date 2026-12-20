@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { StatusCodes } from "http-status-codes";
 import Restaurant from "../models/Restaurant.js";
@@ -27,6 +28,15 @@ const toNumber = (value, fallback = 0) => {
   return Number.isFinite(num) ? num : fallback;
 };
 
+const parseOfferDate = (value, { endOfDay = false } = {}) => {
+  if (!value) return undefined;
+  const raw = String(value);
+  if (endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return new Date(`${raw}T23:59:59.999Z`);
+  }
+  return new Date(value);
+};
+
 const sanitizeOffer = (offer) => {
   const title = trimText(offer?.title);
   if (!title) return null;
@@ -40,8 +50,8 @@ const sanitizeOffer = (offer) => {
     : "percent";
   const discountValue = Math.max(0, toNumber(offer?.discountValue, 0));
   const minOrder = Math.max(0, toNumber(offer?.minOrder, 0));
-  const startsAt = offer?.startsAt ? new Date(offer.startsAt) : undefined;
-  const endsAt = offer?.endsAt ? new Date(offer.endsAt) : undefined;
+  const startsAt = parseOfferDate(offer?.startsAt);
+  const endsAt = parseOfferDate(offer?.endsAt, { endOfDay: true });
   const isActive = offer?.isActive !== false;
 
   if (startsAt && Number.isNaN(startsAt.getTime())) throw new ApiError(StatusCodes.BAD_REQUEST, "Invalid offer startsAt");
@@ -208,13 +218,13 @@ export const generatePortalCredentialsForRestaurant = async (restaurant, { force
     };
   }
 
-  const portalLoginId = await buildPortalLoginId(restaurant);
-  const plainPassword = `Rest@${Math.floor(100000 + Math.random() * 900000)}`;
+  const portalLoginId = restaurant.portalLoginId || await buildPortalLoginId(restaurant);
+  const plainPassword = randomBytes(18).toString("base64url");
   const portalPasswordHash = await bcrypt.hash(plainPassword, 10);
 
   restaurant.portalLoginId = portalLoginId;
   restaurant.portalPasswordHash = portalPasswordHash;
-  restaurant.portalAccessEnabled = true;
+  restaurant.portalAccessEnabled ??= true;
   await restaurant.save();
 
   return {
@@ -226,10 +236,10 @@ export const generatePortalCredentialsForRestaurant = async (restaurant, { force
   };
 };
 
-const findOwnerRestaurant = (ownerId) => Restaurant.findOne({ owner: ownerId }).select("-portalPasswordHash");
+const findOwnerRestaurant = (req) => Restaurant.findOne({ _id: req.restaurantId, owner: req.user._id });
 
 export const getRestaurantDashboard = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) {
     return res.json({
       success: true,
@@ -363,7 +373,7 @@ export const getRestaurantDashboard = asyncHandler(async (req, res) => {
 
 export const upsertRestaurantProfile = asyncHandler(async (req, res) => {
   const payload = buildRestaurantPayload(req.body);
-  const existing = await findOwnerRestaurant(req.user._id);
+  const existing = await findOwnerRestaurant(req);
 
   let restaurant;
   let generatedPortalCredentials = null;
@@ -419,7 +429,7 @@ export const upsertRestaurantProfile = asyncHandler(async (req, res) => {
 });
 
 export const addRestaurantOffer = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
 
   const offer = sanitizeOffer(req.body);
@@ -430,7 +440,7 @@ export const addRestaurantOffer = asyncHandler(async (req, res) => {
 });
 
 export const updateRestaurantOffer = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const offer = sanitizeOffer(req.body);
   if (!offer) throw new ApiError(StatusCodes.BAD_REQUEST, "Offer title is required");
@@ -443,7 +453,7 @@ export const updateRestaurantOffer = asyncHandler(async (req, res) => {
 });
 
 export const deleteRestaurantOffer = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const offerId = String(req.params.offerId || "");
   const before = restaurant.offers.length;
@@ -456,7 +466,7 @@ export const deleteRestaurantOffer = asyncHandler(async (req, res) => {
 });
 
 export const replaceRestaurantOffers = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const offers = sanitizeOffers(req.body.offers);
   if (!offers) throw new ApiError(StatusCodes.BAD_REQUEST, "offers array is required");
@@ -466,14 +476,14 @@ export const replaceRestaurantOffers = asyncHandler(async (req, res) => {
 });
 
 export const listRestaurantMenuItems = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const items = await FoodItem.find({ restaurant: restaurant._id }).sort({ createdAt: -1 });
   res.json({ success: true, items });
 });
 
 export const addFoodItem = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Please create restaurant profile first");
   const payload = buildFoodItemPayload(req.body);
   if (!payload.name || payload.price <= 0) {
@@ -496,7 +506,7 @@ export const addFoodItem = asyncHandler(async (req, res) => {
 });
 
 export const updateFoodItem = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   const item = await FoodItem.findById(req.params.foodItemId);
   if (!item || item.restaurant.toString() !== restaurant?._id.toString()) {
     throw new ApiError(StatusCodes.FORBIDDEN, "Not allowed");
@@ -519,7 +529,7 @@ export const updateFoodItem = asyncHandler(async (req, res) => {
 });
 
 export const toggleFoodItemAvailability = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   const item = await FoodItem.findById(req.params.foodItemId);
   if (!item || item.restaurant.toString() !== restaurant?._id.toString()) {
     throw new ApiError(StatusCodes.FORBIDDEN, "Not allowed");
@@ -530,7 +540,7 @@ export const toggleFoodItemAvailability = asyncHandler(async (req, res) => {
 });
 
 export const deleteFoodItem = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   const item = await FoodItem.findById(req.params.foodItemId);
   if (!item || item.restaurant.toString() !== restaurant?._id.toString()) {
     throw new ApiError(StatusCodes.FORBIDDEN, "Not allowed");
@@ -540,7 +550,7 @@ export const deleteFoodItem = asyncHandler(async (req, res) => {
 });
 
 export const getRestaurantOrders = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const orders = await Order.find({ restaurant: restaurant._id })
     .populate("user", "name phone")
@@ -549,7 +559,7 @@ export const getRestaurantOrders = asyncHandler(async (req, res) => {
 });
 
 export const getRestaurantFeedback = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) {
     return res.json({ success: true, feedbacks: [] });
   }
@@ -563,7 +573,7 @@ export const getRestaurantFeedback = asyncHandler(async (req, res) => {
 });
 
 export const getRestaurantReviews = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const reviews = await Review.find({ restaurant: restaurant._id })
     .populate("user", "name")
@@ -591,7 +601,7 @@ export const getRestaurantReviews = asyncHandler(async (req, res) => {
 });
 
 export const replyToReview = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
 
   const review = await Review.findById(req.params.reviewId);
@@ -607,14 +617,14 @@ export const replyToReview = asyncHandler(async (req, res) => {
 });
 
 export const getRestaurantNotifications = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const notifications = await Notification.find({ restaurant: restaurant._id }).sort({ createdAt: -1 }).limit(100);
   res.json({ success: true, notifications });
 });
 
 export const markNotificationRead = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   if (!restaurant) throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant profile missing");
   const notification = await Notification.findById(req.params.notificationId);
   if (!notification || notification.restaurant.toString() !== restaurant._id.toString()) {
@@ -626,7 +636,7 @@ export const markNotificationRead = asyncHandler(async (req, res) => {
 });
 
 export const updateOrderStatusByRestaurant = asyncHandler(async (req, res) => {
-  const restaurant = await findOwnerRestaurant(req.user._id);
+  const restaurant = await findOwnerRestaurant(req);
   const { status } = req.body;
   if (!allowedStatuses.includes(status)) throw new ApiError(StatusCodes.BAD_REQUEST, "Invalid status");
 
@@ -635,6 +645,7 @@ export const updateOrderStatusByRestaurant = asyncHandler(async (req, res) => {
     throw new ApiError(StatusCodes.FORBIDDEN, "Not allowed");
   }
 
+  if (order.status === "Rejected") throw new ApiError(409, "Rejected orders are closed");
   if (status === "Ready" && !order.deliveryPartner) {
     order.status = status;
     order.timeline.push({ status, at: new Date() });

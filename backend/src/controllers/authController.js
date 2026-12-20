@@ -1,14 +1,10 @@
-import jwt from "jsonwebtoken";
+import { startSession, endSession } from "../models/Session.js";
 import bcrypt from "bcryptjs";
 import { StatusCodes } from "http-status-codes";
 import User from "../models/User.js";
-import DeliveryPartner from "../models/DeliveryPartner.js";
 import Restaurant from "../models/Restaurant.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
-
-const generateToken = (id, role) =>
-  jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || "7d" });
 
 const shapeUserPayload = (user) => ({
   id: user._id,
@@ -19,40 +15,41 @@ const shapeUserPayload = (user) => ({
 
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password, role = "user", phone } = req.body;
-  const normalizedRole = role === "restaurant" ? "restaurantOwner" : role;
-  const existing = await User.findOne({ email });
-  if (existing) throw new ApiError(StatusCodes.BAD_REQUEST, "Email already in use");
-
-  const user = await User.create({ name, email, password, role: normalizedRole, phone });
-  if (normalizedRole === "delivery") {
-    await DeliveryPartner.create({ user: user._id });
-  }
-
-  const token = generateToken(user._id, user.role);
+  if (role !== "user") throw new ApiError(403, "Staff registration requires an administrator");
+  if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password) > 72 ||
+      typeof email !== "string" || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
+      typeof name !== "string" || !name.trim()) throw new ApiError(400, "Invalid account details");
+  const user = await User.create({ name, email, password, role: "user", phone });
+  await startSession(req, res, user);
   res.status(StatusCodes.CREATED).json({
     success: true,
-    token,
     user: shapeUserPayload(user)
   });
 });
 
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  const user = await User.findOne({ email });
+  if (typeof email !== "string" || typeof password !== "string" || Buffer.byteLength(password) > 72)
+    throw new ApiError(400, "Invalid login details");
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select("+password");
   if (!user) throw new ApiError(StatusCodes.UNAUTHORIZED, "Invalid credentials");
 
   const ok = await user.comparePassword(password);
   if (!ok) throw new ApiError(StatusCodes.UNAUTHORIZED, "Invalid credentials");
 
-  const token = generateToken(user._id, user.role);
+  if (user.suspended) throw new ApiError(403, "Account suspended. Contact support.");
+  if (req.body.role && req.body.role !== user.role) throw new ApiError(403, "Choose the correct account type");
+  if (["restaurant", "restaurantOwner"].includes(user.role)) throw new ApiError(403, "Use restaurant login");
+  if (user.role === "admin" && password === "Admin@123") throw new ApiError(403, "Replace the demo admin password on the server");
+  await startSession(req, res, user);
   res.json({
     success: true,
-    token,
     user: shapeUserPayload(user)
   });
 });
 
 export const loginRestaurantPortal = asyncHandler(async (req, res) => {
+  if (typeof req.body.password !== "string" || Buffer.byteLength(req.body.password) > 72) throw new ApiError(400, "Invalid password");
   const restaurantLoginId = String(req.body.restaurantLoginId || "").trim().toUpperCase();
   const password = String(req.body.password || "");
 
@@ -78,15 +75,12 @@ export const loginRestaurantPortal = asyncHandler(async (req, res) => {
   if (!restaurant.owner) {
     throw new ApiError(StatusCodes.UNAUTHORIZED, "Restaurant owner account missing");
   }
-  if (restaurant.owner.role !== "restaurantOwner") {
-    restaurant.owner.role = "restaurantOwner";
-    await restaurant.owner.save();
+  if (!["restaurantOwner", "restaurant"].includes(restaurant.owner.role)) {
+    throw new ApiError(403, "Restaurant owner account required");
   }
-
-  const token = generateToken(restaurant.owner._id, restaurant.owner.role);
+  await startSession(req, res, restaurant.owner, restaurant._id);
   res.json({
     success: true,
-    token,
     user: shapeUserPayload(restaurant.owner),
     restaurant: {
       id: restaurant._id,
@@ -96,36 +90,9 @@ export const loginRestaurantPortal = asyncHandler(async (req, res) => {
   });
 });
 
-export const forgotRestaurantPortalPassword = asyncHandler(async (req, res) => {
-  const restaurantLoginId = String(req.body.restaurantLoginId || "").trim().toUpperCase();
-  const ownerEmail = String(req.body.ownerEmail || "").trim().toLowerCase();
-
-  if (!restaurantLoginId || !ownerEmail) {
-    throw new ApiError(StatusCodes.BAD_REQUEST, "Restaurant ID and owner email are required");
-  }
-
-  const restaurant = await Restaurant.findOne({ portalLoginId: restaurantLoginId })
-    .select("+portalPasswordHash")
-    .populate("owner");
-  if (!restaurant || !restaurant.owner) {
-    throw new ApiError(StatusCodes.NOT_FOUND, "Restaurant account not found");
-  }
-
-  if (String(restaurant.owner.email || "").toLowerCase() !== ownerEmail) {
-    throw new ApiError(StatusCodes.UNAUTHORIZED, "Owner email does not match this Restaurant ID");
-  }
-
-  const tempPassword = `Temp@${Math.floor(100000 + Math.random() * 900000)}`;
-  restaurant.portalPasswordHash = await bcrypt.hash(tempPassword, 10);
-  restaurant.portalAccessEnabled = true;
-  await restaurant.save();
-
-  res.json({
-    success: true,
-    message: "Temporary password generated. Use it to login and rotate from admin if needed.",
-    restaurantLoginId: restaurant.portalLoginId,
-    temporaryPassword: tempPassword
-  });
+export const logout = asyncHandler(async (req, res) => {
+  await endSession(req, res);
+  res.sendStatus(204);
 });
 
 export const getMe = asyncHandler(async (req, res) => {

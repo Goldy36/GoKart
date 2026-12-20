@@ -10,7 +10,7 @@ const sanitizeDigits = (value) => String(value || "").replace(/\D/g, "");
 const CheckoutPage = () => {
   const { orderId } = useParams();
   const navigate = useNavigate();
-  const [method, setMethod] = useState("UPI");
+  const [method, setMethod] = useState(import.meta.env.PROD ? "COD" : "UPI");
   const [form, setForm] = useState({
     upiId: "",
     cardNumber: "4242424242424242",
@@ -44,11 +44,11 @@ const CheckoutPage = () => {
 
     setLoading(true);
     try {
-      const payload = { orderId, method, ...form };
+      const payload = { orderId, method, ...(method === "COD" ? {} : form) };
       const { data } = await client.post("/payment/dummy-pay", payload);
       if (data.payment.status === "success") {
         setInvoice(data.invoice);
-        toast.success("Payment successful");
+        toast.success(method === "COD" ? "Cash on delivery confirmed" : "Payment successful");
         setTimeout(() => navigate(`/orders/${orderId}`), 1600);
       } else {
         toast.error("Dummy payment failed (test card mismatch)");
@@ -62,12 +62,12 @@ const CheckoutPage = () => {
 
   return (
     <div className="mx-auto max-w-xl rounded-2xl border border-white/10 bg-slate-900 p-6">
-      <h1 className="text-3xl font-bold">Dummy Payment</h1>
-      <p className="text-sm text-slate-400">Use test card: 4242424242424242 | 12/30 | 123</p>
+      <h1 className="text-3xl font-bold">Checkout</h1>
+      {!import.meta.env.PROD && <p className="text-sm text-slate-400">Test payments only. Use the provided test card.</p>}
       <p className="mt-1 text-xs text-slate-400">Order: {orderId}</p>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
-        {["UPI", "Card", "COD"].map((m) => (
+        {(import.meta.env.PROD ? ["COD"] : ["UPI", "Card", "COD"]).map((m) => (
           <button
             key={m}
             onClick={() => setMethod(m)}
@@ -134,7 +134,7 @@ const CheckoutPage = () => {
         disabled={loading || (!!validationMessage && method !== "COD")}
         className="mt-5 w-full rounded-lg bg-gokart-green py-2 font-semibold text-black disabled:opacity-70"
       >
-        {loading ? "Processing..." : "Pay & Confirm"}
+        {loading ? "Processing..." : method === "COD" ? "Confirm cash on delivery" : "Pay & Confirm"}
       </button>
 
       {invoice && (
@@ -143,7 +143,7 @@ const CheckoutPage = () => {
           animate={{ opacity: 1, scale: 1 }}
           className="mt-5 rounded-xl border border-gokart-green/30 bg-gokart-green/10 p-4"
         >
-          <p className="font-bold text-gokart-green">Payment Success</p>
+          <p className="font-bold text-gokart-green">{method === "COD" ? "Pay on delivery" : "Payment Success"}</p>
           <p className="text-sm">Order: {invoice.orderId}</p>
           <p className="text-sm">Amount: {formatCurrency(invoice.amount)}</p>
           <p className="text-sm">Txn Date: {formatDateTime(invoice.date)}</p>

@@ -3,8 +3,8 @@ import mongoose from "mongoose";
 const toppingOptionSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
-    price: { type: Number, default: 0 },
-    maxQuantity: { type: Number, default: 3 }
+    price: { type: Number, min: 0, max: 1000000, default: 0 },
+    maxQuantity: { type: Number, default: 3, min: 1, max: 100, validate: Number.isSafeInteger }
   },
   { _id: false }
 );
@@ -16,8 +16,8 @@ const foodItemSchema = new mongoose.Schema(
     description: String,
     image: String,
     category: String,
-    price: { type: Number, required: true },
-    discountPrice: Number,
+    price: { type: Number, required: true, min: 0.01, max: 1000000 },
+    discountPrice: { type: Number, min: 0, max: 1000000 },
     cuisine: String,
     tasteTags: [String],
     moodTags: [String],

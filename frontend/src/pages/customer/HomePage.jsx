@@ -179,7 +179,7 @@ const recommendedFoods = [
     shop: "Flame House",
     rating: "4.8",
     price: "Rs 340",
-    image: "https://www.kitchensanctuary.com/wp-content/uploads/2025/07/Tandoori-Chicken-Square-FS.jpg"
+    image: "https://ladysavor.com/wp-content/uploads/2025/04/Tandoori-Chicken-Recipe-758x948.jpg"
   },
   {
     name: "Chicken Shawarma",

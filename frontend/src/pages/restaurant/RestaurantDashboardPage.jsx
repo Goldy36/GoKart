@@ -200,7 +200,6 @@ const RestaurantDashboardPage = () => {
     if (!dashboard?.restaurant?._id) return;
 
     socket.connect();
-    socket.emit("join:restaurant", dashboard.restaurant._id);
     const onNew = () => {
       toast.success("New order received");
       load();
@@ -215,14 +214,15 @@ const RestaurantDashboardPage = () => {
     socket.on("restaurant:notification", onNotification);
 
     return () => {
+      socket.disconnect();
       socket.off("restaurant:new-order", onNew);
       socket.off("order:update", onNew);
       socket.off("restaurant:notification", onNotification);
     };
   }, [dashboard?.restaurant?._id]);
 
-  const handlePortalLogout = () => {
-    logout();
+  const handlePortalLogout = async () => {
+    try { await logout(); } catch { return toast.error("Sign out failed. Please retry."); }
     resetDashboardState();
     setError("");
     navigate("/restaurant/login", { replace: true });
@@ -718,12 +718,14 @@ const RestaurantDashboardPage = () => {
               <input
                 className="rounded-lg border border-white/15 bg-black/20 px-3 py-2"
                 type="date"
+                title="Offer starts on this date"
                 value={offerForm.startsAt}
                 onChange={(e) => setOfferForm((prev) => ({ ...prev, startsAt: e.target.value }))}
               />
               <input
                 className="rounded-lg border border-white/15 bg-black/20 px-3 py-2"
                 type="date"
+                title="Offer remains active through this date"
                 value={offerForm.endsAt}
                 onChange={(e) => setOfferForm((prev) => ({ ...prev, endsAt: e.target.value }))}
               />

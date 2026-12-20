@@ -1,27 +1,27 @@
+import { portalFetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import { useRestaurantOwner } from "../../context/RestaurantOwnerContext";
 import Loader from "../../components/common/Loader";
 
 const PortalAnalyticsPage = () => {
-  const { token, isAuthenticated } = useRestaurantOwner();
+  const { isAuthenticated } = useRestaurantOwner();
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("daily");
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (isAuthenticated) {
       fetchAnalytics();
     }
-  }, [isAuthenticated, token, activeTab]);
+  }, [isAuthenticated, activeTab]);
 
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
-      const endpoint = `/api/portal/analytics/${activeTab}`;
-      const response = await fetch(`http://localhost:3000${endpoint}`, {
+      const endpoint = `/portal/analytics/${activeTab}`;
+      const response = await portalFetch(endpoint, {
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });

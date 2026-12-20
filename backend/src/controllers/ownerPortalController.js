@@ -108,7 +108,7 @@ export const getDailySalesAnalytics = asyncHandler(async (req, res, next) => {
   const analytics = await Order.aggregate([
     {
       $match: {
-        restaurant: { $oid: restaurantId },
+        restaurant: req.owner.restaurant,
         status: "Delivered",
         createdAt: { $gte: daysAgo }
       }
@@ -143,7 +143,7 @@ export const getWeeklySalesAnalytics = asyncHandler(async (req, res, next) => {
   const analytics = await Order.aggregate([
     {
       $match: {
-        restaurant: { $oid: restaurantId },
+        restaurant: req.owner.restaurant,
         status: "Delivered",
         createdAt: { $gte: weeksAgo }
       }
@@ -178,7 +178,7 @@ export const getMonthlySalesAnalytics = asyncHandler(async (req, res, next) => {
   const analytics = await Order.aggregate([
     {
       $match: {
-        restaurant: { $oid: restaurantId },
+        restaurant: req.owner.restaurant,
         status: "Delivered",
         createdAt: { $gte: monthsAgo }
       }
@@ -210,7 +210,7 @@ export const getTopSellingItems = asyncHandler(async (req, res, next) => {
   const topItems = await Order.aggregate([
     {
       $match: {
-        restaurant: { $oid: restaurantId },
+        restaurant: req.owner.restaurant,
         status: "Delivered"
       }
     },
@@ -241,7 +241,7 @@ export const getPeakOrderTimes = asyncHandler(async (req, res, next) => {
   const peakTimes = await Order.aggregate([
     {
       $match: {
-        restaurant: { $oid: restaurantId },
+        restaurant: req.owner.restaurant,
         status: "Delivered"
       }
     },
@@ -334,6 +334,7 @@ export const updateOrderStatus = asyncHandler(async (req, res, next) => {
     return next(new ApiError(StatusCodes.FORBIDDEN, "Unauthorized"));
   }
 
+  if (order.status === "Rejected") throw new ApiError(409, "Rejected orders are closed");
   order.status = status;
   if (!order.timeline) order.timeline = [];
   order.timeline.push({ status, at: new Date() });
@@ -401,7 +402,8 @@ export const addMenuItem = asyncHandler(async (req, res, next) => {
 export const updateMenuItem = asyncHandler(async (req, res, next) => {
   const { itemId } = req.params;
   const restaurantId = req.restaurantId;
-  const updateData = req.body;
+  const editable = ["name", "description", "price", "category", "image", "isVeg", "isAvailable", "customization"];
+  const updateData = Object.fromEntries(editable.filter(key => Object.hasOwn(req.body, key)).map(key => [key, req.body[key]]));
 
   const foodItem = await FoodItem.findById(itemId);
   if (!foodItem) {

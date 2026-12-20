@@ -14,8 +14,8 @@ const orderItemSchema = new mongoose.Schema(
   {
     foodItem: { type: mongoose.Schema.Types.ObjectId, ref: "FoodItem", required: true },
     name: String,
-    price: Number,
-    quantity: Number,
+    price: { type: Number, required: true, min: 0.01, max: 1000000 },
+    quantity: { type: Number, required: true, min: 1, max: 20, validate: Number.isSafeInteger },
     customization: {
       toppings: [orderToppingSchema],
       specialInstructions: String
@@ -53,13 +53,13 @@ const orderSchema = new mongoose.Schema(
       default: "Placed"
     },
     timeline: [timelineSchema],
-    subtotal: Number,
+    subtotal: { type: Number, min: 0.01, required: true, validate: Number.isFinite },
     deliveryFee: Number,
     taxes: Number,
     discount: { type: Number, default: 0 },
     promoCode: String,
     promoDescription: String,
-    total: Number,
+    total: { type: Number, min: 0.01, required: true, validate: Number.isFinite },
     address: {
       line1: String,
       city: String,
@@ -82,7 +82,7 @@ const orderSchema = new mongoose.Schema(
       default: "Pending"
     }
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 export default mongoose.model("Order", orderSchema);

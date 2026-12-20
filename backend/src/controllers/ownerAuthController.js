@@ -1,19 +1,9 @@
 import { StatusCodes } from "http-status-codes";
-import jwt from "jsonwebtoken";
-import crypto from "crypto";
+import { Session, startSession, endSession } from "../models/Session.js";
 import RestaurantOwner from "../models/RestaurantOwner.js";
 import Restaurant from "../models/Restaurant.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
-
-// Generate JWT Token
-const generateToken = (id, restaurantId) => {
-  return jwt.sign(
-    { id, restaurantId },
-    process.env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
-};
 
 // Register Restaurant Owner
 export const registerRestaurantOwner = asyncHandler(async (req, res, next) => {
@@ -24,6 +14,7 @@ export const registerRestaurantOwner = asyncHandler(async (req, res, next) => {
     return next(new ApiError(StatusCodes.BAD_REQUEST, "All fields are required"));
   }
 
+  if (password.length < 8 || Buffer.byteLength(password) > 72) throw new ApiError(400, "Invalid password length");
   // Check if restaurant exists
   const restaurant = await Restaurant.findById(restaurantId);
   if (!restaurant) {
@@ -64,13 +55,10 @@ export const registerRestaurantOwner = asyncHandler(async (req, res, next) => {
   restaurant.restaurantOwner = restaurantOwner._id;
   await restaurant.save();
 
-  // Generate token
-  const token = generateToken(restaurantOwner._id, restaurantId);
 
   return res.status(StatusCodes.CREATED).json({
     success: true,
     message: "Restaurant owner registered successfully",
-    token,
     owner: {
       id: restaurantOwner._id,
       loginId: restaurantOwner.loginId,
@@ -112,7 +100,7 @@ export const loginRestaurantOwner = asyncHandler(async (req, res, next) => {
   }
 
   // Get restaurant details
-  const restaurant = await Restaurant.findById(owner.restaurant);
+  const restaurant = await Restaurant.findOne({ _id: owner.restaurant, restaurantOwner: owner._id, portalAccessEnabled: true });
   if (!restaurant) {
     return next(new ApiError(StatusCodes.NOT_FOUND, "Restaurant not found"));
   }
@@ -121,13 +109,11 @@ export const loginRestaurantOwner = asyncHandler(async (req, res, next) => {
   owner.lastLogin = new Date();
   await owner.save();
 
-  // Generate token
-  const token = generateToken(owner._id, restaurant._id);
+  await startSession(req, res, owner, restaurant._id, "portal");
 
   return res.status(StatusCodes.OK).json({
     success: true,
     message: "Login successful",
-    token,
     owner: {
       id: owner._id,
       fullName: owner.fullName,
@@ -221,8 +207,8 @@ export const changePassword = asyncHandler(async (req, res, next) => {
     return next(new ApiError(StatusCodes.BAD_REQUEST, "Passwords do not match"));
   }
 
-  if (newPassword.length < 6) {
-    return next(new ApiError(StatusCodes.BAD_REQUEST, "Password must be at least 6 characters"));
+  if (newPassword.length < 8 || Buffer.byteLength(newPassword) > 72) {
+    return next(new ApiError(StatusCodes.BAD_REQUEST, "Password must be at least 8 characters"));
   }
 
   const owner = await RestaurantOwner.findById(req.owner.id);
@@ -238,6 +224,8 @@ export const changePassword = asyncHandler(async (req, res, next) => {
 
   owner.passwordHash = newPassword;
   await owner.save();
+  await Session.deleteMany({ role: "portal", user: owner._id });
+  await startSession(req, res, owner, owner.restaurant, "portal");
 
   return res.status(StatusCodes.OK).json({
     success: true,
@@ -247,68 +235,9 @@ export const changePassword = asyncHandler(async (req, res, next) => {
 
 // Logout
 export const logoutRestaurantOwner = asyncHandler(async (req, res) => {
+  await endSession(req, res);
   return res.status(StatusCodes.OK).json({
     success: true,
     message: "Logged out successfully"
-  });
-});
-
-// Forgot Password - Send Reset Token
-export const forgotPassword = asyncHandler(async (req, res, next) => {
-  const { email } = req.body;
-
-  if (!email) {
-    return next(new ApiError(StatusCodes.BAD_REQUEST, "Email is required"));
-  }
-
-  const owner = await RestaurantOwner.findOne({ email: email.toLowerCase() });
-  if (!owner) {
-    return next(new ApiError(StatusCodes.NOT_FOUND, "Owner with this email not found"));
-  }
-
-  // Generate reset token
-  const resetToken = owner.generatePasswordResetToken();
-  await owner.save();
-
-  // TODO: Send email with reset token
-  // For now, return the token in response (in production, send via email)
-  return res.status(StatusCodes.OK).json({
-    success: true,
-    message: "Password reset token generated. Check your email.",
-    resetToken // Remove this in production - send via email only
-  });
-});
-
-// Reset Password
-export const resetPassword = asyncHandler(async (req, res, next) => {
-  const { resetToken, newPassword, confirmPassword } = req.body;
-
-  if (!resetToken || !newPassword || !confirmPassword) {
-    return next(new ApiError(StatusCodes.BAD_REQUEST, "All fields are required"));
-  }
-
-  if (newPassword !== confirmPassword) {
-    return next(new ApiError(StatusCodes.BAD_REQUEST, "Passwords do not match"));
-  }
-
-  const hashedToken = crypto.createHash("sha256").update(resetToken).digest("hex");
-
-  const owner = await RestaurantOwner.findOne({
-    passwordResetToken: hashedToken,
-    passwordResetExpires: { $gt: Date.now() }
-  });
-
-  if (!owner) {
-    return next(new ApiError(StatusCodes.BAD_REQUEST, "Invalid or expired reset token"));
-  }
-
-  owner.passwordHash = newPassword;
-  owner.passwordResetToken = undefined;
-  owner.passwordResetExpires = undefined;
-  await owner.save();
-
-  return res.status(StatusCodes.OK).json({
-    success: true,
-    message: "Password reset successfully"
   });
 });

@@ -1,3 +1,4 @@
+import { auth, authorize } from "../middleware/auth.js";
 import { Router } from "express";
 import { portalAuth, checkPermission } from "../middleware/portalAuth.js";
 import {
@@ -6,9 +7,7 @@ import {
   logoutRestaurantOwner,
   getOwnerProfile,
   updateOwnerProfile,
-  changePassword,
-  forgotPassword,
-  resetPassword
+  changePassword
 } from "../controllers/ownerAuthController.js";
 import {
   getDashboard,
@@ -28,16 +27,15 @@ import {
 
 const router = Router();
 
-// Public routes
-router.post("/register", registerRestaurantOwner);
+// Only administrators can attach an account to a restaurant.
+router.post("/register", auth, authorize("admin"), registerRestaurantOwner);
 router.post("/login", loginRestaurantOwner);
-router.post("/forgot-password", forgotPassword);
-router.post("/reset-password", resetPassword);
+
 
 // Protected routes
 router.use(portalAuth);
 router.get("/profile", getOwnerProfile);
-router.put("/profile", updateOwnerProfile);
+router.put("/profile", checkPermission("canUpdateProfile"), updateOwnerProfile);
 router.post("/change-password", changePassword);
 router.post("/logout", logoutRestaurantOwner);
 

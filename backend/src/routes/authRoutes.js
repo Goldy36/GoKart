@@ -1,6 +1,6 @@
 import { Router } from "express";
 import {
-  forgotRestaurantPortalPassword,
+  logout,
   getMe,
   login,
   loginRestaurantPortal,
@@ -13,7 +13,7 @@ const router = Router();
 router.post("/register", register);
 router.post("/login", login);
 router.post("/restaurant-login", loginRestaurantPortal);
-router.post("/restaurant-forgot-password", forgotRestaurantPortalPassword);
+router.post("/logout", logout);
 router.get("/me", auth, getMe);
 
 export default router;

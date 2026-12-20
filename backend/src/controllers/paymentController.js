@@ -25,11 +25,12 @@ export const processDummyPayment = asyncHandler(async (req, res) => {
     throw new ApiError(StatusCodes.BAD_REQUEST, "Card details are required");
   }
 
-  const order = await Order.findById(orderId);
-  if (!order) throw new ApiError(StatusCodes.NOT_FOUND, "Order not found");
-  if (order.user.toString() !== req.user._id.toString()) {
-    throw new ApiError(StatusCodes.FORBIDDEN, "Forbidden");
-  }
+  const order = await Order.findOne({ _id: orderId, user: req.user._id });
+  if (!order) throw new ApiError(404, "Order not found");
+  if (!Number.isFinite(order.total) || order.total <= 0 || !["Pending", "Failed"].includes(order.paymentStatus)
+      || ["Delivered", "Rejected"].includes(order.status)) throw new ApiError(409, "Order cannot be paid");
+  if (method !== "COD" && process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test")
+    throw new ApiError(400, "Online test payments are disabled");
 
   let status = "success";
   if (method === "Card") {
@@ -39,17 +40,9 @@ export const processDummyPayment = asyncHandler(async (req, res) => {
   }
   if (method === "UPI" && !upiId) status = "failed";
 
-  const payment = await Payment.create({
-    order: order._id,
-    user: req.user._id,
-    method,
-    amount: order.total,
-    status,
-    transactionId: `GKTXN-${Date.now()}`
-  });
 
   if (status === "success") {
-    order.paymentStatus = "Paid";
+    order.paymentStatus = method === "COD" ? "COD" : "Paid";
     if (order.status === "Placed") {
       order.status = "Accepted";
       order.timeline.push({ status: "Accepted", at: new Date() });
@@ -58,6 +51,10 @@ export const processDummyPayment = asyncHandler(async (req, res) => {
     order.paymentStatus = "Failed";
   }
   await order.save();
+  const payment = await Payment.create({
+    order: order._id, user: req.user._id, method, amount: order.total,
+    status, transactionId: "GKTXN-" + Date.now()
+  });
   emitOrderUpdate(order);
 
   res.status(StatusCodes.OK).json({

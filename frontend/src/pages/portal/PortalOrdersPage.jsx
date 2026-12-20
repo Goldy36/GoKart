@@ -1,9 +1,10 @@
+import { portalFetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import { useRestaurantOwner } from "../../context/RestaurantOwnerContext";
 import Loader from "../../components/common/Loader";
 
 const PortalOrdersPage = () => {
-  const { token, isAuthenticated } = useRestaurantOwner();
+  const { isAuthenticated } = useRestaurantOwner();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -16,24 +17,23 @@ const PortalOrdersPage = () => {
   const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (isAuthenticated) {
       fetchOrders();
     }
-  }, [isAuthenticated, token, filters.status, filters.page]);
+  }, [isAuthenticated, filters.status, filters.page]);
 
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      let url = "http://localhost:3000/api/portal/orders";
+      let url = "/portal/orders";
       
       if (filters.status !== "all") {
         url += `?status=${filters.status}`;
       }
-      url += `&page=${filters.page}`;
+      url += `${url.includes("?") ? "&" : "?"}page=${filters.page}`;
 
-      const response = await fetch(url, {
+      const response = await portalFetch(url, {
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         }
       });
@@ -51,10 +51,9 @@ const PortalOrdersPage = () => {
 
   const updateOrderStatus = async (orderId, newStatus) => {
     try {
-      const response = await fetch(`http://localhost:3000/api/portal/orders/${orderId}/status`, {
+      const response = await portalFetch(`/portal/orders/${orderId}/status`, {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({ status: newStatus })

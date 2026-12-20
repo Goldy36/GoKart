@@ -11,6 +11,7 @@ const feedbackSchema = new mongoose.Schema(
       deliveryExperience: { type: Number, min: 0, max: 5, required: true },
       valueForMoney: { type: Number, min: 0, max: 5, required: true }
     },
+    reviewed: { type: Boolean, default: false },
     comment: { type: String, trim: true, maxlength: 500 }
   },
   { timestamps: true }

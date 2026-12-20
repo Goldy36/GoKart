@@ -52,7 +52,7 @@ GO Kart/
    - `cd ../frontend && npm run dev`
 
 ## Demo Credentials (from seed)
-- Admin: `admin@gokart.com` / `Admin@123`
+- Admin account: `admin@gokart.com`. From the backend directory run `npm run reset-admin` in a private terminal to issue a new password and invalidate existing sessions. The demo admin password is disabled.
 - User: `user@gokart.com` / `User@123`
 - Restaurant: `owner1@gokart.com` / `Owner@123`
 - Delivery: create via registration role `delivery`

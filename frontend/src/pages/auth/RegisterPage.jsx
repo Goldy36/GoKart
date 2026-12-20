@@ -29,8 +29,8 @@ const RegisterPage = () => {
       return;
     }
 
-    if (form.password.length < 6) {
-      toast.error("Password should be at least 6 characters");
+    if (form.password.length < 8) {
+      toast.error("Password should be at least 8 characters");
       return;
     }
 
@@ -44,13 +44,7 @@ const RegisterPage = () => {
       });
       login(data);
       toast.success("Account created");
-      if (data?.user?.role === "restaurantOwner" || data?.user?.role === "restaurant") {
-        navigate("/restaurant/dashboard");
-      } else if (data?.user?.role === "delivery") {
-        navigate("/delivery/dashboard");
-      } else {
-        navigate("/");
-      }
+      navigate("/");
     } catch (err) {
       toast.error(err.response?.data?.message || "Registration failed");
     } finally {
@@ -88,15 +82,6 @@ const RegisterPage = () => {
           value={form.phone}
           onChange={(e) => setForm({ ...form, phone: e.target.value })}
         />
-        <select
-          className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2"
-          value={form.role}
-          onChange={(e) => setForm({ ...form, role: e.target.value })}
-        >
-          <option value="user">Customer</option>
-          <option value="restaurantOwner">Restaurant Owner</option>
-          <option value="delivery">Delivery Partner</option>
-        </select>
         <button className="w-full rounded-lg bg-gokart-orange py-2 text-white" disabled={loading}>
           {loading ? "Creating..." : "Create Account"}
         </button>

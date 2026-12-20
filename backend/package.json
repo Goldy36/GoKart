@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "seed": "node src/seed/seed.js"
+    "seed": "node src/seed/seed.js",
+    "test": "node --test",
+    "reset-admin": "node src/resetAdmin.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -422,6 +422,11 @@ const CartPage = () => {
                 Promo Applied: {estimate.promo.code} ({estimate.promo.label})
               </p>
             )}
+            {!estimate.promo?.code && estimate.promo?.label && (
+              <p className="mt-1 text-xs text-gokart-orange">
+                Restaurant Offer Applied: {estimate.promo.label}
+              </p>
+            )}
           </div>
         )}
 
@@ -446,8 +451,8 @@ const CartPage = () => {
           {promos.length > 0 && (
             <div className="mt-3 space-y-1 text-xs text-slate-300">
               {promos.map((promo) => (
-                <p key={promo.code}>
-                  {promo.code}: {promo.label}
+                <p key={`${promo.code || "restaurant-offer"}-${promo.label}`}>
+                  {promo.code ? `${promo.code}: ` : "Automatic offer: "}{promo.label}
                 </p>
               ))}
             </div>

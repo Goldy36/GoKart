@@ -35,8 +35,8 @@ const PortalRegisterPage = () => {
       setLocalError("Login ID must be at least 4 characters");
       return false;
     }
-    if (!formData.password || formData.password.length < 6) {
-      setLocalError("Password must be at least 6 characters");
+    if (!formData.password || formData.password.length < 8) {
+      setLocalError("Password must be at least 8 characters");
       return false;
     }
     if (formData.password !== formData.confirmPassword) {
@@ -73,7 +73,7 @@ const PortalRegisterPage = () => {
         email: formData.email,
         phone: formData.phone
       });
-      navigate("/portal/dashboard");
+      navigate("/admin/dashboard");
     } catch (err) {
       setLocalError(err.message || "Registration failed. Please try again.");
     }

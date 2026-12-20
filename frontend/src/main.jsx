@@ -20,10 +20,11 @@ const showBootError = (error) => {
       <div style="max-width:680px;width:100%;border:1px solid rgba(255,255,255,0.15);background:#0f172a;border-radius:16px;padding:20px;text-align:center;">
         <h1 style="margin:0 0 8px;font-size:24px;">GoKart failed to load</h1>
         <p style="margin:0 0 14px;color:#cbd5e1;">A startup error occurred. Refresh after restart, or check the browser console.</p>
-        <pre style="white-space:pre-wrap;word-break:break-word;text-align:left;background:rgba(0,0,0,0.3);padding:10px;border-radius:8px;color:#fda4af;">${String(error?.message || error)}</pre>
+        <pre style="white-space:pre-wrap;word-break:break-word;text-align:left;background:rgba(0,0,0,0.3);padding:10px;border-radius:8px;color:#fda4af;"></pre>
       </div>
     </div>
   `;
+  rootElement.querySelector("pre").textContent = String(error?.message || error);
 };
 
 (async () => {

@@ -25,7 +25,7 @@ const contentTypes = new Map([
 
 const ensureDistReady = () => {
   if (!fs.existsSync(indexHtmlPath)) {
-    throw new Error("Missing frontend/dist/index.html. The checked-in production bundle is required to start the app.");
+    throw new Error("Missing frontend/dist/index.html. Run npm run build first.");
   }
 };
 
@@ -38,8 +38,7 @@ const sendFile = (res, filePath, statusCode = 200) => {
     "Cache-Control": filePath.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable"
   });
   stream.on("error", (error) => {
-    res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end(`Failed to read file: ${error.message}`);
+    res.destroy();
   });
   stream.pipe(res);
 };
@@ -47,12 +46,23 @@ const sendFile = (res, filePath, statusCode = 200) => {
 const resolveRequestPath = (pathname) => {
   const safePath = decodeURIComponent(pathname).replace(/^\/+/, "");
   const resolved = path.resolve(distDir, safePath);
-  if (!resolved.startsWith(distDir)) return null;
+  if (!resolved.startsWith(distDir + path.sep)) return null;
   return resolved;
 };
 
 const requestHandler = (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || `${host}:${port}`}`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https: wss: http://localhost:5000 ws://localhost:5000 http://127.0.0.1:5000 ws://127.0.0.1:5000");
+  let resolvedPath;
+  try {
+    resolvedPath = resolveRequestPath(new URL(req.url, "http://localhost").pathname);
+    if (resolvedPath?.includes("\0")) throw new Error();
+  } catch {
+    res.writeHead(400);
+    res.end();
+    return;
+  }
   const method = req.method || "GET";
 
   if (method !== "GET" && method !== "HEAD") {
@@ -61,8 +71,6 @@ const requestHandler = (req, res) => {
     return;
   }
 
-  const pathname = url.pathname;
-  const resolvedPath = resolveRequestPath(pathname);
 
   if (resolvedPath && fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
     if (method === "HEAD") {

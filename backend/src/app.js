@@ -1,3 +1,4 @@
+import { validateRequest } from "./middleware/validateRequest.js";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
@@ -16,10 +17,9 @@ import portalRoutes from "./routes/portalRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
 const app = express();
-const allowedOrigins = new Set([
+export const allowedOrigins = new Set([
   process.env.FRONTEND_URL,
-  "http://localhost:5173",
-  "http://127.0.0.1:5173"
+  ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://127.0.0.1:5173"])
 ].filter(Boolean));
 
 app.use(
@@ -30,7 +30,7 @@ app.use(
         return;
       }
 
-      callback(new Error(`CORS blocked for origin ${origin}`));
+      callback(null, false);
     },
     credentials: true
   })
@@ -42,9 +42,21 @@ app.use(
     limit: 500
   })
 );
-app.use(morgan("dev"));
+app.set("query parser", "simple");
+app.use(morgan(":method :status :response-time ms", { skip: () => process.env.NODE_ENV === "test" }));
+app.use((req, res, next) => {
+  const origin = req.get("origin");
+  if ((origin && !allowedOrigins.has(origin)) ||
+      (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !origin && req.get("X-GoKart") !== "1")) {
+    return res.status(403).json({ message: "Untrusted request origin" });
+  }
+  next();
+});
 app.use(express.json({ limit: "5mb" }));
 app.use(cookieParser());
+app.use(validateRequest);
+app.use(["/api/auth/login", "/api/auth/restaurant-login", "/api/auth/register", "/api/portal/login"],
+  rateLimit({ windowMs: 15 * 60_000, limit: 15, skipSuccessfulRequests: true }));
 
 app.get("/api/health", (_req, res) => {
   res.json({ success: true, message: "GoKart API is up" });
